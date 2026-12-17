@@ -202,7 +202,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 This produces:
 
 ```
-dist\SSTrack.exe          (~217 KB, single self-contained managed exe)
+dist\SSTrack.exe          (~196 KB, single self-contained managed exe)
 dist\SSTrack.exe.config
 ```
 
