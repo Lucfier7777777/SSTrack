@@ -1,0 +1,16 @@
+# Build output (rebuild with build.ps1; release zips are attached to GitHub Releases)
+dist/
+
+# Test binaries, screenshots, logs and other local test output
+tests/*.exe
+tests/*.pdb
+tests/artifacts/
+*.log
+
+# Editor / OS / local tooling
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+desktop.ini

@@ -1,0 +1,6 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SSTrack logo mark">
+  <title>SSTrack logo mark</title>
+  <desc>Bracket S: a rounded track shaped like the letter S, with a Signal Coral clip node at its centre. Ink version for light backgrounds.</desc>
+  <path d="M372 126 H204 Q160 126 160 170 V210 Q160 256 204 256 H308 Q352 256 352 302 V342 Q352 386 308 386 H140" fill="none" stroke="#101B2D" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="214" y="214" width="84" height="84" rx="20" fill="#FF6A3D"/>
+</svg>

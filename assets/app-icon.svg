@@ -1,0 +1,9 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SSTrack app icon">
+  <title>SSTrack app icon</title>
+  <desc>Midnight-ink rounded square with the warm-paper Bracket S mark and a Signal Coral clip node in its center.</desc>
+  <rect x="28" y="28" width="456" height="456" rx="108" fill="#101B2D"/>
+  <g transform="translate(61.44 61.44) scale(0.76)">
+    <path d="M372 126 H204 Q160 126 160 170 V210 Q160 256 204 256 H308 Q352 256 352 302 V342 Q352 386 308 386 H140" fill="none" stroke="#F4F0E6" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="214" y="214" width="84" height="84" rx="20" fill="#FF6A3D"/>
+  </g>
+</svg>
