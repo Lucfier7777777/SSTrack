@@ -101,6 +101,13 @@ public static class WinInput
                 Send(new INPUT[] { MouseAbs(x2, y2, LEFTUP, sw, sh) });
                 return 0;
             }
+            if (cmd == "movephys")
+            {
+                // DPI-aware physical-coordinate cursor move (for elements whose bounds come from UI Automation).
+                SetProcessDPIAware();
+                SetCursorPos(int.Parse(args[1]), int.Parse(args[2]));
+                return 0;
+            }
             if (cmd == "keys" || cmd == "key")
             {
                 string[] parts = args[1].Split('+');

@@ -352,10 +352,11 @@ Write-Host '== Mouse wheel selection =='
 Open-Popup
 $hPopup = [E2ENative]::FindByTitle('SSTrack History')
 Assert-True ($hPopup -ne [IntPtr]::Zero) 'popup window found'
-$rect = New-Object E2ENative+RECT
-[E2ENative]::GetWindowRect($hPopup, [ref]$rect) | Out-Null
-$cx = [int](($rect.Left + $rect.Right) / 2); $cy = [int](($rect.Top + $rect.Bottom) / 2)
-& $inputExe move $cx $cy | Out-Null
+# Put the physical cursor at the popup centre using UIA bounds + a DPI-aware move, so this works wherever the panel lands.
+$popupElWheel = [System.Windows.Automation.AutomationElement]::FromHandle($hPopup)
+$popupBounds = $popupElWheel.Current.BoundingRectangle
+$psCenter = Get-CenterFromRect $popupBounds
+& $inputExe movephys $psCenter[0] $psCenter[1] | Out-Null
 Start-Sleep -Milliseconds 120
 # Wheel up at the top wraps to the last item (beta), wheel down twice -> plain -> gamma.
 & $inputExe wheel 120 | Out-Null; Start-Sleep -Milliseconds 180
@@ -506,6 +507,85 @@ Assert-True (Test-HiddenOnlyAfterDragFinish 'image' 'Copy') 'panel stays open du
 Assert-True (-not ([E2ENative]::IsWindowVisible([E2ENative]::FindByTitle('SSTrack History')))) 'popup hidden after screenshot drag succeeds'
 Assert-True ((History-Order) -eq '[img] | beta second entry | gamma third entry | plain') 'screenshot promoted to top after a successful drop'
 Copy-Item -Force $dropLog (Join-Path $artifacts 'drop-log.txt') -ErrorAction SilentlyContinue
+
+# ---------------------------------------------------------------------------
+# Pinning: pin button / Ctrl+P, separate Pinned tab, unpin, empty Pinned state
+# ---------------------------------------------------------------------------
+Write-Host '== Pinning and the Pinned tab =='
+Open-Popup
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 4) 'all four items are unpinned before the Pin test'
+Assert-True ($rowsUia[0].Current.Name -like 'Screenshot 320 by 180*') 'first All row is the screenshot before pinning'
+Assert-True ($rowsUia[1].Current.Name -like 'beta second entry*') 'second All row is the beta text before pinning'
+
+# Pin the beta text with its row pin button (mouse/UIA path, not Ctrl+P).
+$pinCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Pin (Ctrl+P)')
+$pinBtn = $rowsUia[1].FindFirst([System.Windows.Automation.TreeScope]::Descendants, $pinCond)
+Assert-True ($pinBtn -ne $null) 'text row exposes a Pin (Ctrl+P) button'
+$pinBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep -Milliseconds 450
+$dbgPin = Get-Debug
+Assert-Contains $dbgPin 'Pin button clicked' 'pin button click is routed to the pin handler'
+Assert-Contains $dbgPin 'Pin toggled' 'pin toggle is logged'
+Assert-Contains $dbgPin 'pinned=True' 'item pin state becomes true'
+Assert-True ([E2ENative]::IsWindowVisible([E2ENative]::FindByTitle('SSTrack History'))) 'popup stays open after pinning with the button'
+Assert-Contains (Get-Fg) 'SSTrack History' 'pin button click does not paste (popup stays foreground)'
+$betaItem = Get-History | Where-Object { $_.Text -eq 'beta second entry' } | Select-Object -First 1
+Assert-True ($betaItem.Pinned -eq $true -and [long]$betaItem.PinnedAtMs -gt 0) 'pinned text stored with Pinned=true and a timestamp'
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 3) 'pinned text leaves the All tab'
+Assert-True (-not ($rowsUia | Where-Object { $_.Current.Name -like 'beta second entry*' })) 'beta is no longer listed in All'
+Assert-True ($rowsUia[0].Current.Name -like 'Screenshot 320 by 180*') 'screenshot is now the top All row'
+
+# The screenshot is selected at the top; Ctrl+P pins it too.
+Send-Keys 'ctrl+p'
+Start-Sleep -Milliseconds 450
+$imgItem = Get-History | Where-Object { $_.Kind -eq 'image' } | Select-Object -First 1
+Assert-True ($imgItem.Pinned -eq $true -and [long]$imgItem.PinnedAtMs -gt 0) 'Ctrl+P pins the selected screenshot'
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 2) 'pinned screenshot also leaves the All tab'
+Shot '09-all-after-pinning' | Out-Null
+
+# Screenshots tab excludes pinned screenshots.
+Send-Keys 'ctrl+3'; Start-Sleep -Milliseconds 300
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 0) 'Screenshots tab excludes the pinned screenshot'
+# Pinned tab lists both pinned kinds, most recently pinned first.
+Send-Keys 'ctrl+4'; Start-Sleep -Milliseconds 350
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 2) 'Pinned tab lists pinned screenshot and pinned text together'
+Assert-True ($rowsUia[0].Current.Name -like 'Screenshot 320 by 180*') 'most recently pinned item (screenshot) is first in Pinned'
+Assert-True ($rowsUia[1].Current.Name -like 'beta second entry*') 'older pinned text follows in Pinned'
+Shot '10-pinned-tab' | Out-Null
+
+# Unpin the text from inside the Pinned tab with Ctrl+P.
+Send-Keys 'down'; Start-Sleep -Milliseconds 150
+Send-Keys 'ctrl+p'; Start-Sleep -Milliseconds 450
+$betaItem = Get-History | Where-Object { $_.Text -eq 'beta second entry' } | Select-Object -First 1
+Assert-True ($betaItem.Pinned -eq $false -and [long]$betaItem.PinnedAtMs -eq 0) 'Ctrl+P inside Pinned unpins the selected text and clears its timestamp'
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 1 -and $rowsUia[0].Current.Name -like 'Screenshot 320 by 180*') 'Pinned tab keeps only the still-pinned screenshot'
+
+# Unpin the screenshot using the overlay pin button inside its tile.
+$unpinCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Unpin (Ctrl+P)')
+$unpinBtn = $rowsUia[0].FindFirst([System.Windows.Automation.TreeScope]::Descendants, $unpinCond)
+Assert-True ($unpinBtn -ne $null) 'pinned screenshot tile exposes an Unpin (Ctrl+P) overlay button'
+$unpinBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep -Milliseconds 450
+$imgItem = Get-History | Where-Object { $_.Kind -eq 'image' } | Select-Object -First 1
+Assert-True ($imgItem.Pinned -eq $false) 'overlay pin button unpins the screenshot'
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 0) 'Pinned tab is empty after unpinning everything'
+Assert-True ([E2ENative]::IsWindowVisible([E2ENative]::FindByTitle('SSTrack History'))) 'popup stays open on the empty Pinned tab'
+
+# "Show all" in the empty Pinned state returns to All with every clip unpinned.
+Invoke-ToggleInWindow 'SSTrack History' 'Show all'
+Start-Sleep -Milliseconds 350
+$rowsUia = @(Get-PopupListItems)
+Assert-True ($rowsUia.Count -eq 4) 'Show all returns to All with all four unpinned rows'
+Assert-True (@(Get-History | Where-Object { $_.Pinned }).Count -eq 0) 'no items remain pinned before the Clear test'
+Send-Keys 'esc'; Start-Sleep -Milliseconds 300
+Assert-Contains (Get-Fg) 'Target (drop)' 'popup closed after the Pin tests'
 
 # ---------------------------------------------------------------------------
 # Clear button in the panel: confirm bar, Esc cancels, confirm clears everything

@@ -18,6 +18,8 @@ namespace SSTrack
         public long SizeBytes { get; set; }       // PNG size on disk (image items only)
         public long CopiedAtMs { get; set; }      // UTC Unix milliseconds
         public long LastUsedAtMs { get; set; }    // UTC Unix milliseconds
+        public bool Pinned { get; set; }          // pinned items live in the separate Pinned tab and never auto-expire
+        public long PinnedAtMs { get; set; }      // UTC Unix milliseconds; orders the Pinned tab (newest pin first)
 
         [ScriptIgnore]
         public bool IsImage
@@ -74,5 +76,8 @@ namespace SSTrack
         public string KindGlyph { get; set; }
         public string TooltipText { get; set; }   // image details shown on hover (screenshot tiles hide their text)
         public string AutomationName { get; set; } // screen-reader label for the row
+        public bool Pinned { get; set; }
+        public string PinGlyph { get; set; }      // pin outline when unpinned, solid pushpin when pinned
+        public string PinTooltip { get; set; }
     }
 }

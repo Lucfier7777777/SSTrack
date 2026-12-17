@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using SSTrack;
 
 internal static class HistoryStoreTests
@@ -54,6 +55,8 @@ internal static class HistoryStoreTests
         TestCorruptionRecovery();
         TestFormatting();
         TestUnicode();
+        TestPinning();
+        TestPinnedTrimming();
         TestLimits();
 
         Console.WriteLine();
@@ -355,6 +358,132 @@ internal static class HistoryStoreTests
             ClipRow row = reopened.BuildRow(reopened.Items[0], new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Local));
             Equal("café 你好 🚀 — “quoted”", row.Primary, "unicode preview preserved");
             Check(File.Exists(reopened.HistoryPath), "unicode history file exists");
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    private static void TestPinning()
+    {
+        string dir = NewDir("pinning");
+        try
+        {
+            HistoryStore s = new HistoryStore(dir);
+            s.Load();
+            DateTime now = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Local);
+            ClipItem a = s.AddText("pin me");
+            ClipItem b = s.AddImage(Bytes(70, 900), Bytes(71, 90), 40, 30);
+            ClipItem c = s.AddText("third clip");
+            Thread.Sleep(15);
+
+            Check(s.SetPinned(a.Id, true), "pin text returns true");
+            Check(a.Pinned, "text item flagged pinned");
+            Check(a.PinnedAtMs > 0, "pinned timestamp set");
+            Equal(1, s.PinnedCount, "one pinned item");
+            Equal(2, s.UnpinnedCount, "unpinned count excludes pinned");
+            ClipRow unpinnedRow = s.BuildRow(a, now);
+            Equal("\uE842", unpinnedRow.PinGlyph, "pinned row uses solid pushpin glyph");
+            Equal("Unpin (Ctrl+P)", unpinnedRow.PinTooltip, "pinned row tooltip says unpin");
+            Check(unpinnedRow.Pinned, "row view-model Pinned flag");
+            ClipRow regularRow = s.BuildRow(c, now);
+            Equal("\uE718", regularRow.PinGlyph, "unpinned row uses pin outline glyph");
+            Equal("Pin (Ctrl+P)", regularRow.PinTooltip, "unpinned row tooltip says pin");
+            Check(!regularRow.Pinned, "regular row Pinned flag false");
+
+            // Pinning the same item twice is harmless; pinning another item records a newer PinnedAtMs.
+            Check(s.SetPinned(a.Id, true), "pinning an already pinned item returns true");
+            Thread.Sleep(15);
+            s.SetPinned(b.Id, true);
+            Check(b.PinnedAtMs > a.PinnedAtMs, "second pinned item has newer PinnedAtMs");
+            Equal(2, s.PinnedCount, "two pinned items");
+            Equal(1, s.UnpinnedCount, "one unpinned item left");
+
+            // Copying the same content again promotes the existing pinned item, never creates a duplicate.
+            int beforeCopy = s.Count;
+            ClipItem dup = s.AddText("pin me");
+            Equal(a.Id, dup.Id, "duplicate copy returns the pinned item");
+            Equal(beforeCopy, s.Count, "duplicate copy of pinned item doesn't grow history");
+            Equal(2, s.PinnedCount, "duplicate copy keeps pinned count");
+            Equal(a.Id, s.Items[0].Id, "promoted pinned item moves to top of internal list");
+
+            // Pinned state and ordering survive a reload.
+            HistoryStore reloaded = new HistoryStore(dir);
+            reloaded.Load();
+            Equal(3, reloaded.Count, "items reloaded");
+            Equal(2, reloaded.PinnedCount, "pinned count reloaded");
+            ClipItem ra = reloaded.Find(a.Id);
+            ClipItem rb = reloaded.Find(b.Id);
+            Check(ra != null && ra.Pinned && ra.PinnedAtMs > 0, "text pin reloaded");
+            Check(rb != null && rb.Pinned && rb.PinnedAtMs > ra.PinnedAtMs, "image pin and pin timestamp reloaded");
+            var pinnedOrder = reloaded.Items.Where(x => x.Pinned).OrderByDescending(x => x.PinnedAtMs).Select(x => x.Id).ToList();
+            Equal(b.Id, pinnedOrder[0], "most recently pinned appears first in Pinned tab order");
+            Equal(a.Id, pinnedOrder[1], "older pin follows");
+
+            // Unpin one item and verify persistence.
+            Check(reloaded.SetPinned(a.Id, false), "unpin returns true");
+            Check(!reloaded.Find(a.Id).Pinned, "item unpinned");
+            Equal(0L, reloaded.Find(a.Id).PinnedAtMs, "unpin clears PinnedAtMs");
+            Equal(1, reloaded.PinnedCount, "unpinned count updated");
+            HistoryStore third = new HistoryStore(dir);
+            third.Load();
+            Equal(1, third.PinnedCount, "unpin persisted");
+            Check(third.Find(b.Id).Pinned, "other pinned item stays pinned");
+
+            // Clear removes pinned items and their image files too.
+            third.Clear();
+            Equal(0, third.Count, "Clear removes everything including pinned items");
+            Equal(0, third.PinnedCount, "no pinned items remain after Clear");
+            Check(!File.Exists(third.ResolvePath(b.ImageFile)), "Clear deletes the pinned image file");
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    private static void TestPinnedTrimming()
+    {
+        string dir = NewDir("pinnedtrim");
+        try
+        {
+            HistoryStore s = new HistoryStore(dir);
+            s.Load();
+            s.SetMaxItems(10);
+            ClipItem oldImage = s.AddImage(Bytes(80, 700), Bytes(81, 70), 30, 30);
+            string oldImagePath = s.ResolvePath(oldImage.ImageFile);
+            Check(s.SetPinned(oldImage.Id, true), "pin oldest image");
+            for (int i = 0; i < 12; i++) s.AddText("item " + i);
+
+            Equal(11, s.Count, "10 unpinned + 1 pinned item kept");
+            Equal(10, s.UnpinnedCount, "trimming counts unpinned items only");
+            Equal(1, s.PinnedCount, "pinned item survived trimming");
+            Check(s.Find(oldImage.Id) != null && File.Exists(oldImagePath), "pinned image not auto-deleted");
+            Check(s.Find(oldImage.Id) == s.Items[s.Items.Count - 1], "pinned image kept its original history position");
+            var keptTexts = s.Items.Where(x => !x.IsImage).Select(x => x.Text).ToList();
+            Check(!keptTexts.Contains("item 0") && !keptTexts.Contains("item 1"), "oldest unpinned items were trimmed");
+            Check(keptTexts.Contains("item 2") && keptTexts.Contains("item 11"), "newest unpinned items remain");
+
+            // Reducing the limit only trims unpinned items.
+            s.SetMaxItems(10);
+            Equal(11, s.Count, "limit change keeps pinned item");
+            Equal(1, s.PinnedCount, "pinned count stable after clamp");
+
+            // Unpinning when history is full protects the item just unpinned and trims the oldest OTHER unpinned item.
+            Check(s.SetPinned(oldImage.Id, false), "unpin old image");
+            Equal(10, s.Count, "unpinning trimmed one other unpinned item");
+            Check(s.Find(oldImage.Id) != null, "item just unpinned is protected from immediate trimming");
+            Check(File.Exists(oldImagePath), "protected item's file still exists");
+            Equal(0, s.PinnedCount, "no pinned items after unpin");
+            Check(s.Find(oldImage.Id) != null && !s.Find(oldImage.Id).Pinned, "unpinned item now regular");
+            Check(!s.Items.Any(x => x.Text == "item 2"), "oldest other unpinned item was trimmed on unpin");
+            Check(s.Items.Any(x => x.Text == "item 3"), "next oldest unpinned item kept");
+
+            // Adding a new clip now trims the oldest unpinned item, which is the formerly pinned image.
+            s.AddText("brand new");
+            Equal(10, s.Count, "adding a clip keeps unpinned limit at 10");
+            Check(s.Find(oldImage.Id) == null, "formerly pinned item is trimmed once it is oldest unpinned");
+            Check(!File.Exists(oldImagePath), "trimmed formerly pinned image file deleted");
+
+            HistoryStore reloaded = new HistoryStore(dir);
+            reloaded.Load();
+            Equal(10, reloaded.Count, "trimmed state persists");
+            Equal(0, reloaded.PinnedCount, "pinned count zero after reload");
         }
         finally { DeleteDir(dir); }
     }

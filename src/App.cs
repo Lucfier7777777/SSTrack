@@ -567,6 +567,16 @@ namespace SSTrack
             }
         }
 
+        /// <summary>Pins or unpins an item. Pinned items move to the separate Pinned tab.</summary>
+        public void SetPinned(string id, bool pinned)
+        {
+            if (Store.SetPinned(id, pinned))
+            {
+                Diag.Log("Pin toggled id=" + id + " pinned=" + pinned);
+                NotifyHistoryChanged();
+            }
+        }
+
         public void ClearHistory()
         {
             Store.Clear();

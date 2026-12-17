@@ -235,6 +235,80 @@
       </Setter>
     </Style>
 
+    <!-- ============================ Pin buttons ============================ -->
+    <Style x:Key="PinButtonStyle" TargetType="Button">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="4,0,0,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#748097"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bg" Property="Background" Value="#2A3142"/>
+                <Setter Property="Foreground" Value="#E8ECF6"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bg" Property="Background" Value="#343D52"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="True">
+                <Setter Property="Foreground" Value="#FF7A52"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Pin overlay on screenshot tiles: sits inside the picture's top-right corner and adds no size. -->
+    <Style x:Key="ImagePinButtonStyle" TargetType="Button">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Margin" Value="0,8,8,0"/>
+      <Setter Property="Background" Value="#B3101B2D"/>
+      <Setter Property="Foreground" Value="#F4F0E6"/>
+      <Setter Property="BorderBrush" Value="#66FFFFFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bg" Property="Background" Value="#E6101B2D"/>
+                <Setter TargetName="Bg" Property="BorderBrush" Value="#B3FFFFFF"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bg" Property="Background" Value="#FF101B2D"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="True">
+                <Setter TargetName="Bg" Property="Background" Value="#F2101B2D"/>
+                <Setter TargetName="Bg" Property="BorderBrush" Value="#CCFF6A3D"/>
+                <Setter Property="Foreground" Value="#FF7A52"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- ============================ Thin scrollbar ============================ -->
     <Style x:Key="ThinScrollBarStyle" TargetType="{x:Type ScrollBar}">
       <Setter Property="Width" Value="8"/>
@@ -325,6 +399,7 @@
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
         <Grid x:Name="Lead" Width="36" Height="36" VerticalAlignment="Center">
@@ -346,16 +421,27 @@
                      TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0" LineHeight="15" LineStackingStrategy="BlockLineHeight"/>
         </StackPanel>
 
-        <StackPanel x:Name="TrailingPanel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,2,0">
+        <StackPanel x:Name="TrailingPanel" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,4,0">
           <TextBlock Text="{Binding TimeText}" Foreground="#8D96AA" FontSize="11" HorizontalAlignment="Right" TextAlignment="Right"/>
           <TextBlock x:Name="MetaText" Text="{Binding MetaText}" Foreground="#636C82" FontSize="10.5" Margin="0,2,0,0" HorizontalAlignment="Right" TextAlignment="Right"/>
         </StackPanel>
+
+        <!-- Pin toggle for text rows (screenshot rows use the overlaid ImagePinButton instead). -->
+        <Button x:Name="PinButton" Grid.Column="3" Style="{StaticResource PinButtonStyle}" Tag="{Binding Pinned}"
+                ToolTip="{Binding PinTooltip}" AutomationProperties.Name="{Binding PinTooltip}">
+          <TextBlock Text="{Binding PinGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"/>
+        </Button>
 
         <!-- Picture-only screenshot tile: selection/hover rings are drawn directly over the picture, adding no size. -->
         <Border x:Name="ImageHoverRing" Visibility="Collapsed" Width="372" Height="210" HorizontalAlignment="Left" VerticalAlignment="Center"
                 CornerRadius="12" Background="#14FFFFFF" BorderBrush="#66FFFFFF" BorderThickness="2" IsHitTestVisible="False"/>
         <Border x:Name="ImageSelectRing" Visibility="Collapsed" Width="372" Height="210" HorizontalAlignment="Left" VerticalAlignment="Center"
                 CornerRadius="12" Background="Transparent" BorderBrush="#7D9BFF" BorderThickness="2" IsHitTestVisible="False"/>
+        <!-- Pin overlay sits inside the picture's top-right corner so the tile stays exactly picture-sized. -->
+        <Button x:Name="ImagePinButton" Grid.ColumnSpan="4" Visibility="Collapsed" Style="{StaticResource ImagePinButtonStyle}" Tag="{Binding Pinned}"
+                ToolTip="{Binding PinTooltip}" AutomationProperties.Name="{Binding PinTooltip}">
+          <TextBlock Text="{Binding PinGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"/>
+        </Button>
       </Grid>
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding IsImage}" Value="True">
@@ -369,6 +455,8 @@
           <Setter TargetName="ThumbTile" Property="Visibility" Value="Visible"/>
           <Setter TargetName="ContentPanel" Property="Visibility" Value="Collapsed"/>
           <Setter TargetName="TrailingPanel" Property="Visibility" Value="Collapsed"/>
+          <Setter TargetName="PinButton" Property="Visibility" Value="Collapsed"/>
+          <Setter TargetName="ImagePinButton" Property="Visibility" Value="Visible"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding Secondary}" Value="">
           <Setter TargetName="SecondaryText" Property="Visibility" Value="Collapsed"/>
@@ -501,6 +589,7 @@
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
@@ -522,7 +611,14 @@
             <TextBlock x:Name="CountImage" Text="0" Margin="5,0,0,0" FontWeight="Normal" Opacity="0.62"/>
           </StackPanel>
         </Button>
-        <Button x:Name="StatusButton" Grid.Column="4" Style="{StaticResource StatusButtonStyle}" ToolTip="Pause or resume clipboard tracking" AutomationProperties.Name="Pause or resume clipboard tracking">
+        <Button x:Name="FilterPinned" Grid.Column="3" Style="{StaticResource FilterButtonStyle}" ToolTip="Pinned text and screenshots live here (Ctrl+4)">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE718;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBlock Text="Pinned"/>
+            <TextBlock x:Name="CountPinned" Text="0" Margin="5,0,0,0" FontWeight="Normal" Opacity="0.62"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="StatusButton" Grid.Column="5" Style="{StaticResource StatusButtonStyle}" ToolTip="Pause or resume clipboard tracking" AutomationProperties.Name="Pause or resume clipboard tracking">
           <StackPanel Orientation="Horizontal">
             <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#4ADE80" Margin="0,0,5,0" VerticalAlignment="Center"/>
             <TextBlock x:Name="StatusText" Text="Tracking" FontSize="10.5" FontWeight="SemiBold"/>

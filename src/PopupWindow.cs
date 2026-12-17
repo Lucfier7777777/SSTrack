@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -27,9 +28,11 @@ namespace SSTrack
         private readonly Button _filterAll;
         private readonly Button _filterText;
         private readonly Button _filterImage;
+        private readonly Button _filterPinned;
         private readonly TextBlock _countAll;
         private readonly TextBlock _countText;
         private readonly TextBlock _countImage;
+        private readonly TextBlock _countPinned;
         private readonly Button _statusButton;
         private readonly TextBlock _statusText;
         private readonly System.Windows.Shapes.Ellipse _statusDot;
@@ -64,6 +67,7 @@ namespace SSTrack
         private double _wheelAccum;
         private bool _allowClose;
         private bool _confirmingClear;
+        private string _emptyActionMode = "all";
 
         private Point _dragStartPoint;
         private ClipRow _dragRow;
@@ -102,9 +106,11 @@ namespace SSTrack
             _filterAll = ViewLoader.Find<Button>(_root, "FilterAll");
             _filterText = ViewLoader.Find<Button>(_root, "FilterText");
             _filterImage = ViewLoader.Find<Button>(_root, "FilterImage");
+            _filterPinned = ViewLoader.Find<Button>(_root, "FilterPinned");
             _countAll = ViewLoader.Find<TextBlock>(_root, "CountAll");
             _countText = ViewLoader.Find<TextBlock>(_root, "CountText");
             _countImage = ViewLoader.Find<TextBlock>(_root, "CountImage");
+            _countPinned = ViewLoader.Find<TextBlock>(_root, "CountPinned");
             _statusButton = ViewLoader.Find<Button>(_root, "StatusButton");
             _statusText = ViewLoader.Find<TextBlock>(_root, "StatusText");
             _statusDot = ViewLoader.Find<System.Windows.Shapes.Ellipse>(_root, "StatusDot");
@@ -134,14 +140,16 @@ namespace SSTrack
             _filterAll.Click += delegate { SetFilter("all"); };
             _filterText.Click += delegate { SetFilter("text"); };
             _filterImage.Click += delegate { SetFilter("image"); };
+            _filterPinned.Click += delegate { SetFilter("pinned"); };
             _statusButton.Click += delegate { _app.TogglePause(); };
-            _emptyAction.Click += delegate { ResetSearchAndFilter(); };
+            _emptyAction.Click += delegate { RunEmptyAction(); };
             _clearHistoryButton.Click += delegate { BeginClearConfirm(); };
             _cancelClearButton.Click += delegate { CancelClearConfirm(); };
             _confirmClearButton.Click += delegate { ConfirmClear(); };
             _list.PreviewMouseLeftButtonDown += OnListPreviewMouseDown;
             _list.PreviewMouseMove += OnListPreviewMouseMove;
             _list.PreviewMouseLeftButtonUp += OnListClick;
+            _list.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnPinButtonClick));
 
             Deactivated += delegate
             {
@@ -353,6 +361,7 @@ namespace SSTrack
             _filterAll.Tag = _filter == "all" ? "True" : "False";
             _filterText.Tag = _filter == "text" ? "True" : "False";
             _filterImage.Tag = _filter == "image" ? "True" : "False";
+            _filterPinned.Tag = _filter == "pinned" ? "True" : "False";
         }
 
         private void UpdateSearchChrome()
@@ -428,40 +437,59 @@ namespace SSTrack
                 if (sel != null) selectedId = sel.Item.Id;
             }
 
-            int total = 0, textCount = 0, imageCount = 0;
+            int unpinnedTotal = 0, textCount = 0, imageCount = 0;
+            int pinnedCount = 0;
             foreach (ClipItem it in store.Items)
             {
-                total++;
+                if (it.Pinned) { pinnedCount++; continue; }
+                unpinnedTotal++;
                 if (it.IsImage) imageCount++; else textCount++;
             }
-            _countAll.Text = total.ToString();
+            _countAll.Text = unpinnedTotal.ToString();
             _countText.Text = textCount.ToString();
             _countImage.Text = imageCount.ToString();
+            _countPinned.Text = pinnedCount.ToString();
 
-            _clearHistoryButton.IsEnabled = total > 0 && !_confirmingClear;
+            int grandTotal = unpinnedTotal + pinnedCount;
+            _clearHistoryButton.IsEnabled = grandTotal > 0 && !_confirmingClear;
             if (_confirmingClear)
             {
-                if (total == 0) ResetClearConfirm();
-                else _confirmText.Text = ClearConfirmMessage(total);
+                if (grandTotal == 0) ResetClearConfirm();
+                else _confirmText.Text = ClearConfirmMessage(grandTotal);
             }
 
             string[] tokens = (_query ?? string.Empty).Trim().ToLowerInvariant().Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             DateTime now = DateTime.Now;
-            List<ClipRow> built = new List<ClipRow>();
+            List<ClipItem> candidates = new List<ClipItem>();
             foreach (ClipItem it in store.Items)
             {
-                if (_filter == "text" && it.IsImage) continue;
-                if (_filter == "image" && !it.IsImage) continue;
+                // All / Text / Screenshots show unpinned items only; pinned clips live in the Pinned tab.
+                if (_filter == "pinned")
+                {
+                    if (!it.Pinned) continue;
+                }
+                else
+                {
+                    if (it.Pinned) continue;
+                    if (_filter == "text" && it.IsImage) continue;
+                    if (_filter == "image" && !it.IsImage) continue;
+                }
                 if (tokens.Length > 0 && !Matches(it, tokens)) continue;
-                built.Add(store.BuildRow(it, now));
+                candidates.Add(it);
+            }
+            if (_filter == "pinned")
+            {
+                // Most recently pinned first; stable when a pinned item is pasted or dragged.
+                candidates = new List<ClipItem>(candidates.OrderByDescending(it => it.PinnedAtMs).ThenByDescending(it => it.CopiedAtMs));
             }
 
             _rows.Clear();
             double rowsHeight = 0;
-            foreach (ClipRow row in built)
+            foreach (ClipItem it in candidates)
             {
+                ClipRow row = store.BuildRow(it, now);
                 _rows.Add(row);
-                // Screenshot tiles are 80 high (124x70 picture + padding); text rows are 52 high.
+                // Screenshot tiles are 372x210 with zero padding; text rows are 52 high. Both have a 5px gap.
                 rowsHeight += row.IsImage ? ImageTileHeight + ImageRowGap : TextRowHeight + TextRowGap;
             }
 
@@ -478,7 +506,7 @@ namespace SSTrack
             else
             {
                 _listHost.Height = 204;
-                UpdateEmptyState(total, textCount, imageCount);
+                UpdateEmptyState(unpinnedTotal, pinnedCount, textCount, imageCount);
             }
 
             if (hasRows)
@@ -494,13 +522,19 @@ namespace SSTrack
                 SelectIndex(target);
             }
 
+            int poolCount;
+            if (_filter == "pinned") poolCount = pinnedCount;
+            else if (_filter == "text") poolCount = textCount;
+            else if (_filter == "image") poolCount = imageCount;
+            else poolCount = unpinnedTotal;
+
             bool searching = tokens.Length > 0;
             _removeKeycap.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
             _removeHint.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
             if (hasRows)
             {
                 _footerRight.Text = searching
-                    ? (_rows.Count == total ? total + " items" : _rows.Count + " of " + total + " items")
+                    ? (_rows.Count == poolCount ? poolCount + " items" : _rows.Count + " of " + poolCount + " items")
                     : "Type to search";
             }
             else
@@ -528,10 +562,12 @@ namespace SSTrack
             return true;
         }
 
-        private void UpdateEmptyState(int total, int textCount, int imageCount)
+        private void UpdateEmptyState(int unpinnedTotal, int pinnedCount, int textCount, int imageCount)
         {
             _emptyAction.Visibility = Visibility.Collapsed;
-            if (total == 0)
+            _emptyActionMode = "all";
+            int grandTotal = unpinnedTotal + pinnedCount;
+            if (grandTotal == 0)
             {
                 _emptyGlyph.Text = "\uE8C8";
                 _emptyTitle.Text = "Nothing copied yet";
@@ -539,36 +575,100 @@ namespace SSTrack
                 return;
             }
 
-            _emptyGlyph.Text = "\uE721";
             bool hasQuery = !string.IsNullOrWhiteSpace(_query);
             if (hasQuery)
             {
+                _emptyGlyph.Text = "\uE721";
                 string q = _query.Trim();
                 if (q.Length > 26) q = q.Substring(0, 26) + "…";
                 _emptyTitle.Text = "No matches for \u201C" + q + "\u201D";
                 _emptyBody.Text = "Try a different search, or switch the filter above.";
                 _emptyAction.Content = "Clear search";
                 _emptyAction.Visibility = Visibility.Visible;
+                _emptyActionMode = "clear";
+                return;
             }
-            else if (_filter == "text")
+
+            if (_filter == "pinned")
             {
-                _emptyTitle.Text = "No copied text yet";
-                _emptyBody.Text = "Select some text and press Ctrl+C. It will appear here.";
+                _emptyGlyph.Text = "\uE718";
+                _emptyTitle.Text = "Nothing pinned yet";
+                _emptyBody.Text = "Select any text or screenshot and press Ctrl+P (or click its pin icon)\nto keep it here. Pinned items never expire.";
                 _emptyAction.Content = "Show all";
                 _emptyAction.Visibility = Visibility.Visible;
+                _emptyActionMode = "all";
+                return;
             }
-            else if (_filter == "image")
+
+            if (_filter == "all")
+            {
+                _emptyGlyph.Text = "\uE718";
+                _emptyTitle.Text = "Everything is pinned";
+                _emptyBody.Text = "Your clips are waiting in the Pinned tab. Unpin one or copy something new.";
+                _emptyAction.Content = "Open Pinned";
+                _emptyAction.Visibility = Visibility.Visible;
+                _emptyActionMode = "pinned";
+                return;
+            }
+
+            if (_filter == "text")
+            {
+                _emptyGlyph.Text = "\uE8A5";
+                if (textCount == 0 && pinnedCount > 0)
+                {
+                    _emptyTitle.Text = "No unpinned text";
+                    _emptyBody.Text = "Your text clips are in the Pinned tab. Unpin one or copy something new.";
+                    _emptyAction.Content = "Open Pinned";
+                    _emptyAction.Visibility = Visibility.Visible;
+                    _emptyActionMode = "pinned";
+                }
+                else
+                {
+                    _emptyTitle.Text = "No copied text yet";
+                    _emptyBody.Text = "Select some text and press Ctrl+C. It will appear here.";
+                    _emptyAction.Content = "Show all";
+                    _emptyAction.Visibility = Visibility.Visible;
+                    _emptyActionMode = "all";
+                }
+                return;
+            }
+
+            // Screenshots tab
+            if (imageCount == 0 && pinnedCount > 0)
+            {
+                _emptyTitle.Text = "No unpinned screenshots";
+                _emptyBody.Text = "Your screenshots are in the Pinned tab, or press Win+Shift+S to capture a new one.";
+                _emptyAction.Content = "Open Pinned";
+                _emptyAction.Visibility = Visibility.Visible;
+                _emptyActionMode = "pinned";
+            }
+            else
             {
                 _emptyTitle.Text = "No screenshots yet";
                 _emptyBody.Text = "Press Win+Shift+S to capture a screenshot.\nIt will appear here automatically.";
                 _emptyAction.Content = "Show all";
                 _emptyAction.Visibility = Visibility.Visible;
+                _emptyActionMode = "all";
             }
-            else
+        }
+
+        private void RunEmptyAction()
+        {
+            if (_emptyActionMode == "clear")
             {
-                _emptyTitle.Text = "No items to show";
-                _emptyBody.Text = "Copy something to get started.";
+                ClearSearch();
+                return;
             }
+            if (_emptyActionMode == "pinned")
+            {
+                ResetView();
+                _filter = "pinned";
+                UpdateFilterButtons();
+                RebuildRows(true);
+                FocusSearch();
+                return;
+            }
+            ResetSearchAndFilter();
         }
 
         // ------------------------------------------------------------------
@@ -678,7 +778,7 @@ namespace SSTrack
             _dragArmed = false;
             _dragRow = null;
             _dragContainer = null;
-            if (_confirmingClear) return;
+            if (_confirmingClear || IsInsideButton(e.OriginalSource)) return;
             ClipRow row = RowFromSource(e.OriginalSource);
             if (row == null) return;
             ListBoxItem container = ContainerFromSource(e.OriginalSource);
@@ -793,6 +893,7 @@ namespace SSTrack
             _dragRow = null;
             _dragContainer = null;
             if (_confirmingClear) return;
+            if (IsInsideButton(e.OriginalSource)) return;
             if (_suppressNextClick)
             {
                 _suppressNextClick = false;
@@ -804,6 +905,39 @@ namespace SSTrack
             Diag.Log("Mouse click on row");
             SelectRow(row);
             _app.HandlePasteRequested(row.Item, _targetHwnd, false);
+        }
+
+        private static bool IsInsideButton(object source)
+        {
+            DependencyObject d = source as DependencyObject;
+            while (d != null)
+            {
+                if (d is Button) return true;
+                d = VisualTreeHelper.GetParent(d);
+            }
+            return false;
+        }
+
+        /// <summary>Handles clicks on the pin buttons inside rows without pasting or starting a drag.</summary>
+        private void OnPinButtonClick(object sender, RoutedEventArgs e)
+        {
+            // Routed events registered with AddHandler pass the listener (the ListBox) as sender,
+            // so the clicked Button comes from the event source.
+            Button button = e.OriginalSource as Button;
+            if (button == null) button = e.Source as Button;
+            if (button == null) return;
+            ClipRow row = button.DataContext as ClipRow;
+            if (row == null) return;
+            e.Handled = true;
+            Diag.Log("Pin button clicked id=" + row.Item.Id);
+            _app.SetPinned(row.Item.Id, !row.Item.Pinned);
+        }
+
+        private void TogglePinSelected()
+        {
+            ClipRow row = _list.SelectedItem as ClipRow;
+            if (row == null) return;
+            _app.SetPinned(row.Item.Id, !row.Item.Pinned);
         }
 
         private void SelectRow(ClipRow row)
@@ -888,6 +1022,13 @@ namespace SSTrack
                 if (key == Key.D1 || key == Key.NumPad1) { SetFilter("all"); e.Handled = true; return; }
                 if (key == Key.D2 || key == Key.NumPad2) { SetFilter("text"); e.Handled = true; return; }
                 if (key == Key.D3 || key == Key.NumPad3) { SetFilter("image"); e.Handled = true; return; }
+                if (key == Key.D4 || key == Key.NumPad4) { SetFilter("pinned"); e.Handled = true; return; }
+                if (key == Key.P)
+                {
+                    TogglePinSelected();
+                    e.Handled = true;
+                    return;
+                }
                 if (key == Key.C && _searchBox.SelectionLength == 0 && _rows.Count > 0)
                 {
                     CopySelectedOnly();

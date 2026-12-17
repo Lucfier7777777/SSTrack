@@ -243,15 +243,17 @@ namespace SSTrack
         private void RefreshStats()
         {
             HistoryStore store = _app.Store;
-            int total = 0, images = 0, texts = 0;
+            int total = 0, images = 0, texts = 0, pinned = 0;
             foreach (ClipItem it in store.Items)
             {
                 total++;
                 if (it.IsImage) images++; else texts++;
+                if (it.Pinned) pinned++;
             }
             string summary = total == 0
                 ? "No saved items yet"
                 : total + (total == 1 ? " item" : " items") + "  ·  " + texts + " text, " + images + (images == 1 ? " screenshot" : " screenshots");
+            if (pinned > 0) summary += "  ·  " + pinned + " pinned";
             if (images > 0) summary += "  ·  " + HistoryStore.FormatBytes(store.TotalImageBytes()) + " of images on disk";
             _statsText.Text = summary;
             _clearHistory.IsEnabled = total > 0;

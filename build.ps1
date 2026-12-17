@@ -68,7 +68,7 @@ Copy-Item -Force (Join-Path $src 'app.config') (Join-Path $dist 'SSTrack.exe.con
 # Refresh the release zip if one is requested via -Package.
 # Layout matches the repository (dist\SSTrack.exe next to install.ps1) so unzip + install.ps1 works directly.
 if ($Package) {
-    $zip = Join-Path $dist 'SSTrack-1.1.0.zip'
+    $zip = Join-Path $dist 'SSTrack-1.2.0.zip'
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem

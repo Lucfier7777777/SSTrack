@@ -418,7 +418,7 @@
           </Grid.ColumnDefinitions>
           <StackPanel VerticalAlignment="Center">
             <TextBlock Text="Everything stays on this PC." FontSize="11" Foreground="#7A849A"/>
-            <TextBlock Text="SSTrack 1.1.0" FontSize="10.5" Foreground="#566077" Margin="0,2,0,0"/>
+            <TextBlock Text="SSTrack 1.2.0" FontSize="10.5" Foreground="#566077" Margin="0,2,0,0"/>
           </StackPanel>
           <Button x:Name="DoneButton" Grid.Column="1" Content="Done" Style="{StaticResource PrimaryButtonStyle}" IsDefault="True" VerticalAlignment="Center"/>
         </Grid>

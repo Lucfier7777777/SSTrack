@@ -34,6 +34,18 @@ namespace SSTrack
         public IList<ClipItem> Items { get { return _items; } }
         public int Count { get { return _items.Count; } }
 
+        public int PinnedCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < _items.Count; i++) if (_items[i].Pinned) count++;
+                return count;
+            }
+        }
+
+        public int UnpinnedCount { get { return _items.Count - PinnedCount; } }
+
         public HistoryStore(string dataDir)
         {
             if (string.IsNullOrEmpty(dataDir)) throw new ArgumentNullException("dataDir");
@@ -205,6 +217,14 @@ namespace SSTrack
             if (item == null) return false;
             if (string.IsNullOrEmpty(item.Id)) item.Id = NewId();
             if (item.CopiedAtMs <= 0) item.CopiedAtMs = NowMs();
+            if (item.Pinned)
+            {
+                if (item.PinnedAtMs <= 0) item.PinnedAtMs = item.CopiedAtMs;
+            }
+            else
+            {
+                item.PinnedAtMs = 0;
+            }
             if (item.IsImage)
             {
                 if (string.IsNullOrEmpty(item.ImageFile)) return false;
@@ -336,6 +356,31 @@ namespace SSTrack
             return true;
         }
 
+        /// <summary>
+        /// Pins or unpins an item. Pinned items are kept out of the regular history tabs and are never
+        /// removed by auto-trimming. When unpinning would exceed the history limit, the oldest other
+        /// unpinned item is trimmed so the item just unpinned always stays visible.
+        /// </summary>
+        public bool SetPinned(string id, bool pinned)
+        {
+            ClipItem item = Find(id);
+            if (item == null) return false;
+            if (item.Pinned == pinned) return true;
+            if (pinned)
+            {
+                item.Pinned = true;
+                item.PinnedAtMs = NowMs();
+            }
+            else
+            {
+                item.Pinned = false;
+                item.PinnedAtMs = 0;
+                TrimToMax(false, item.Id);
+            }
+            Save();
+            return true;
+        }
+
         public bool Remove(string id)
         {
             ClipItem item = Find(id);
@@ -431,14 +476,33 @@ namespace SSTrack
             _items.Insert(0, item);
         }
 
-        private void TrimToMax(bool persist)
+        /// <summary>
+        /// Trims the oldest unpinned items until at most MaxItems of them remain. Pinned items never count
+        /// toward the limit and are never auto-removed. protectedId (used when unpinning) is also kept.
+        /// </summary>
+        private void TrimToMax(bool persist, string protectedId = null)
         {
             int max = ClampMaxItems(Settings.MaxItems);
             bool changed = false;
-            while (_items.Count > max)
+            while (true)
             {
-                ClipItem last = _items[_items.Count - 1];
-                _items.RemoveAt(_items.Count - 1);
+                int unpinned = 0;
+                for (int i = 0; i < _items.Count; i++) if (!_items[i].Pinned) unpinned++;
+                if (unpinned <= max) break;
+
+                int removeAt = -1;
+                for (int i = _items.Count - 1; i >= 0; i--)
+                {
+                    ClipItem candidate = _items[i];
+                    if (candidate.Pinned) continue;
+                    if (protectedId != null && string.Equals(candidate.Id, protectedId, StringComparison.Ordinal)) continue;
+                    removeAt = i;
+                    break;
+                }
+                if (removeAt < 0) break; // nothing else can be trimmed without touching a protected or pinned item
+
+                ClipItem last = _items[removeAt];
+                _items.RemoveAt(removeAt);
                 DeleteItemFiles(last);
                 changed = true;
             }
@@ -621,6 +685,9 @@ namespace SSTrack
                 row.KindGlyph = "\uE8A5";
                 row.AutomationName = first + (rest.Length > 0 ? " " + rest : "") + ", copied " + row.TimeText;
             }
+            row.Pinned = item.Pinned;
+            row.PinGlyph = item.Pinned ? "\uE842" : "\uE718"; // solid pushpin vs pin outline
+            row.PinTooltip = item.Pinned ? "Unpin (Ctrl+P)" : "Pin (Ctrl+P)";
             return row;
         }
 

@@ -9,6 +9,7 @@ A small, fast Windows clipboard history for **copied text and screenshots**. It 
 - **Normal Ctrl + V is untouched.** It keeps pasting the latest item natively, with zero added delay and no interception.
 - **Ctrl + Alt + V opens SSTrack** anywhere in Windows. Pick an older text or screenshot with the **arrow keys** or the **mouse wheel**, press **Enter** (or click it), and SSTrack puts it on the clipboard and pastes it into the app you were using.
 - **Drag & drop out of the panel.** Press and drag any text row or screenshot tile and drop it wherever you want—an editor, chat app, browser upload box, Explorer, document, etc. No need to paste first. The panel stays open while you drag and only closes after a successful drop, so cancelling a drag leaves everything where it was.
+- **Pin anything.** Click the pin icon on a text row or screenshot tile, or press **Ctrl + P**, to keep a clip. Pinned text and screenshots move to their own **Pinned** tab, never expire, and don’t count toward the history size limit.
 - **Clear button in the panel.** One click opens an inline “Clear all N items?” bar; confirm to wipe the history, or press `Esc` to go back. Screenshots appear as large picture-only tiles with no label or padding, so the panel stays narrow.
 - **Everything stays on this PC.** No account, no network calls, no telemetry, no admin rights.
 
@@ -28,7 +29,7 @@ Holding Ctrl while tapping V is also how people paste repeatedly. Detecting a "h
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Package
 ```
 
-That creates `dist\SSTrack.exe` and `dist\SSTrack-1.1.0.zip`. Then continue below. If you downloaded a release zip instead, extract it first; it already contains `dist\SSTrack.exe`. Latest release: [github.com/Lucfier7777777/SSTrack/releases/latest](https://github.com/Lucfier7777777/SSTrack/releases/latest).
+That creates `dist\SSTrack.exe` and `dist\SSTrack-1.2.0.zip`. Then continue below. If you downloaded a release zip instead, extract it first; it already contains `dist\SSTrack.exe`. Latest release: [github.com/Lucfier7777777/SSTrack/releases/latest](https://github.com/Lucfier7777777/SSTrack/releases/latest).
 
 1. Run the installer (no administrator rights needed):
 
@@ -62,9 +63,10 @@ Press **Ctrl + Alt + V** (or left-click the SSTrack tray icon) to open the panel
 | `Enter` or left-click a row | Paste the highlighted item into the app you were in |
 | Press and drag a text row or screenshot tile | Drag & drop that clip anywhere that accepts Windows drops. The panel stays open during the drag; it closes and promotes the item to the top only after a valid drop. Cancel the drag (`Esc` or release over a place that doesn’t accept it) and the panel stays open, unchanged. |
 | `Esc` | Close the panel without pasting |
-| Start typing | Search the text of your clips. Multiple words are combined with AND; for screenshots, `screenshot`, `ss`, `image`, `png` and dimensions are searchable |
-| `Ctrl + 1` / `2` / `3` | Filter: All / Text / Screenshots |
-| `Ctrl + Delete`, or `Del` with an empty search box | Remove the highlighted item from history |
+| Start typing | Search the text of your clips in the current tab. Multiple words are combined with AND; for screenshots, `screenshot`, `ss`, `image`, `png` and dimensions are searchable |
+| `Ctrl + 1` / `2` / `3` / `4` | Tabs: All / Text / Screenshots / **Pinned** |
+| Pin icon on a row or screenshot tile, or `Ctrl + P` | Pin or unpin the highlighted clip. Pinned clips leave All / Text / Screenshots and appear together in the **Pinned** tab (most recently pinned first). Pinned rows show a solid Signal Coral pushpin. |
+| `Ctrl + Delete`, or `Del` with an empty search box | Remove the highlighted item from history (works for pinned items too) |
 | `Ctrl + C` | Copy the highlighted item to the clipboard without sending Ctrl+V |
 | **Clear** button (trash icon, top-right) | Clear all clipboard history after an inline confirmation. `Esc` cancels the confirmation, `Enter` (or **Clear all**) confirms it. The button is dimmed while history is empty. |
 
@@ -73,6 +75,7 @@ Notes:
 - The panel is narrow (460 DIPs wide) and scales with Windows display scaling.
 - **Screenshots are shown as large picture-only tiles: 372×210 (1.5× the previous 248×140 size), with zero padding around the picture.** The tile is exactly the size of the picture; the selection/hover outline is drawn over the image edges instead of adding a card around it. There is no “Screenshot” label, timestamp or metadata beside it. Hover a tile to see its dimensions, size and age; the text is also available to screen readers. Thumbnails are stored at up to 744×420 so the tile stays sharp on high-DPI displays, and older smaller thumbnails are regenerated automatically.
 - Text clips use slim rows with a small document icon, the copied text and its character/line count.
+- **Pinned tab:** pinned screenshots and pinned text share one separate place, just as screenshots and text have their own tabs. All, Text and Screenshots show only unpinned clips, so pinning an item moves it out of those lists; the pin icon sits at the right of text rows and inside the top-right corner of screenshot tiles. Pinned items never auto-expire and are not counted against the history size limit. Paste, copy and drag work the same from the Pinned tab; using a pinned item does not change its order in Pinned. Unpinning returns it to the unpinned lists.
 - **Dragging:** a text row drops as plain Unicode text. A screenshot tile drops as a real `.png` file (so Explorer, chat apps, browsers and Office treat it as an image file) and also offers PNG + bitmap image data for apps that accept image drops directly. Only a copy is offered—the saved file on D: is never moved or deleted by a drop. **The panel stays open for the whole drag and only closes after a valid drop.** If you press `Esc` during the drag, release over the panel itself, or drop somewhere that doesn’t accept the data, the panel remains open and usable and the history order is unchanged.
 - The panel is also a **tray menu**: right-click the tray icon for *Open history, Pause tracking, Start with Windows, Settings, Clear history, Open data folder,* and *Exit*.
 - Click the green **Tracking** chip (or use the tray menu / Settings) to pause recording temporarily. While paused, copies are ignored. Pausing resets when SSTrack restarts.
@@ -104,7 +107,7 @@ SSTrack recognizes its own clipboard writes by clipboard sequence number, so put
 Other behaviour:
 
 - **Copying the same thing again** (ignoring line-ending style and surrounding whitespace for text) moves the existing entry to the top instead of creating a duplicate.
-- **History size** defaults to 200 items. You can choose 50, 100, 200, 500, or 1000 in Settings. When the limit is reached, the oldest item and its image files are deleted automatically.
+- **History size** defaults to 200 unpinned items. You can choose 50, 100, 200, 500, or 1000 in Settings. When the limit is reached, the oldest **unpinned** item and its image files are deleted automatically; pinned items are kept regardless of the limit and do not count toward it. If unpinning would go over the limit, the oldest other unpinned item is trimmed so the item you just unpinned stays visible. **Clear all** removes everything, pinned items included.
 - Screenshots are images on the clipboard; **SSTrack does not include its own region-selection capture tool**. Use `Win + Shift + S` (or any screenshot tool that copies to the clipboard) and SSTrack records it automatically.
 
 ---
@@ -114,7 +117,7 @@ Other behaviour:
 Open **Settings** from the tray menu (or the welcome window on first launch). From there you can:
 
 - Turn **Start with Windows** on or off (stored in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, per user).
-- Choose the **history size** (50 / 100 / 200 / 500 / 1000 items).
+- Choose the **history size** (50 / 100 / 200 / 500 / 1000 unpinned items; pinned items are extra and never auto-expire). The storage summary also shows how many items are pinned.
 - **Pause clipboard tracking**.
 - See where your data lives, **open the data folder**, or **clear history** (with a confirmation prompt).
 
@@ -206,7 +209,7 @@ dist\SSTrack.exe          (~196 KB, single self-contained managed exe)
 dist\SSTrack.exe.config
 ```
 
-`build.ps1 -Package` also creates `dist\SSTrack-1.1.0.zip` containing the app, installer scripts, and this README.
+`build.ps1 -Package` also creates `dist\SSTrack-1.2.0.zip` containing the app, installer scripts, and this README.
 
 ### Source layout
 
@@ -246,7 +249,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1 -E2E
 
 The E2E test drives the real app, global hotkey, clipboard, popup, and paste into a test target window for text **and** images. It briefly uses the keyboard, mouse, and clipboard, so run it when you are not using the PC. The clipboard is backed up and restored at the end. Screenshots and logs from the last run are written to `tests\artifacts\`.
 
-What the E2E test covers (93 assertions in the last run):
+What the E2E test covers (121 assertions in the last run):
 
 - app startup, hotkey registration, and capture of text, screenshots, and thumbnail files
 - text/image de-duplication and privacy-excluded clipboard content (both Windows opt-out formats)
@@ -260,9 +263,10 @@ What the E2E test covers (93 assertions in the last run):
 - second-instance forwarding for `--popup` and `--settings`, and the Settings window shortcut
 - **drag & drop**: dragging a text row drops its Unicode text on a real drop target; dragging a screenshot tile drops an existing `.png` file (verified PNG signature, size, plus bitmap/PNG formats); a cancelled drag keeps the panel visible, foreground, and with the history order unchanged; a successful drag leaves the panel open during the drag and hides/promotes only after the drop succeeds
 - the screenshot tile measures **465×262.5 physical pixels at 125% scaling = 372×210 DIPs** (1.5× the previous 248×140 tile) with no padding around the picture
+- **pinning**: the pin button on a text row pins it without pasting or dragging; `Ctrl+P` pins the selected screenshot; both leave All and Screenshots and appear together in the Pinned tab (newest pin first); `Ctrl+P` unpins the text; the overlay Unpin button on the screenshot tile unpins the image; the empty Pinned state offers **Show all**, which restores all four unpinned rows
 - the panel **Clear** button: inline confirmation appears without clearing yet, `Esc` cancels and keeps the panel open, **Clear all** empties the history and shows the empty state, and the button is disabled when there is nothing to clear
 
-The unit suite currently has 118 assertions. A separate visual-check script (`tests\extra-ui.ps1`) launches the app by itself with an empty history and with a seeded 19-item history to verify the empty state, scrollbar, PageDown/End scrolling, and long-list layouts; it only sends `PageDown`, `End`, and `Esc`. The tray menu can be inspected with the test-only `--debug-tray-menu` switch.
+The unit suite currently has 175 assertions (including pin persistence, Pinned-tab ordering, trimming that exempts pinned items, and unpin protection). A separate visual-check script (`tests\extra-ui.ps1`) launches the app by itself with an empty history and with a seeded 19-item history to verify the empty state, scrollbar, PageDown/End scrolling, and long-list layouts; it only sends `PageDown`, `End`, and `Esc`. The tray menu can be inspected with the test-only `--debug-tray-menu` switch.
 
 ---
 
